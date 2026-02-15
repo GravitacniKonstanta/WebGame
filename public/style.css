@@ -1,0 +1,11 @@
+/* public/style.css */
+body {
+    margin: 0;
+    padding: 0;
+    overflow: hidden; /* Hide scrollbars */
+    background-color: #222;
+}
+
+canvas {
+    display: block;
+}

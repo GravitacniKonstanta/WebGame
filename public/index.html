@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>WebGame</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #111; font-family: sans-serif; }
+        canvas { display: block; }
+        
+        #loginScreen {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            z-index: 10; text-align: center; background: rgba(0, 0, 0, 0.85); padding: 40px;
+            border-radius: 15px; color: white; border: 2px solid #444;
+        }
+        input { padding: 10px; font-size: 16px; margin-bottom: 15px; width: 200px; text-align: center;}
+        
+        .team-btn { padding: 15px 30px; font-size: 18px; border: none; cursor: pointer; margin: 5px; color: white; font-weight: bold; border-radius: 5px; opacity: 0.7; transition: 0.2s; }
+        .team-btn:hover { opacity: 1; transform: scale(1.05); }
+        #btnGreen { background-color: #00cc00; }
+        #btnRed { background-color: #cc0000; }
+
+        #xpDisplay { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); background: rgba(0, 0, 0, 0.5); color: #ffd700; padding: 10px 30px; border-radius: 20px; font-size: 24px; font-weight: bold; border: 2px solid #ffd700; z-index: 5; display: none; }
+        #leaderboard { position: absolute; top: 20px; right: 20px; background: rgba(0, 0, 0, 0.6); color: white; padding: 15px; border-radius: 10px; width: 200px; border: 2px solid #444; display: none; z-index: 5; }
+        #leaderboard ul { list-style: none; padding: 0; margin: 0; }
+        #leaderboard li { display: flex; justify-content: space-between; padding: 4px 0; font-size: 14px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+        #debugMenu { position: absolute; top: 20px; left: 20px; background: rgba(0, 0, 0, 0.8); color: #00ff00; padding: 15px; border-radius: 5px; font-family: monospace; font-size: 12px; border: 1px solid #00ff00; display: none; z-index: 10; pointer-events: none; }
+        #upgradeMenu { position: absolute; bottom: 20px; left: 20px; background: rgba(0, 0, 0, 0.6); padding: 15px; border-radius: 10px; border: 2px solid #444; display: none; z-index: 5; width: 280px; }
+        .stat-row { display: flex; align-items: center; margin-bottom: 8px; color: white; font-size: 14px; font-weight: bold; }
+        .stat-label { width: 130px; }
+        .stat-bar { display: flex; gap: 2px; margin-right: 10px; }
+        .bar-segment { width: 15px; height: 15px; background-color: #333; border-radius: 2px; }
+        .bar-segment.active { background-color: #ffd700; }
+        .plus-btn { width: 20px; height: 20px; background: #00ce3e; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; display: flex; align-items: center; justify-content: center; }
+        .plus-btn:disabled { display: none; }
+
+        /* EVOLUTION BUTTONS */
+        .evo-btn {
+            position: absolute; top: 20px;
+            padding: 15px 30px; color: white; 
+            border: 3px solid white; border-radius: 10px; font-weight: bold; 
+            cursor: pointer; display: none; z-index: 1000;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.5);
+            font-family: sans-serif; text-transform: uppercase;
+        }
+        .evo-btn:hover { transform: scale(1.05); filter: brightness(1.1); }
+
+        #btnEvoDouble { left: 50%; transform: translateX(-50%); background: #00b3e6; }
+        
+        #btnEvoQuad { left: 35%; transform: translateX(-50%); background: #00b3e6; }
+        #btnEvoSniper { left: 50%; transform: translateX(-50%); background: #e600b3; } 
+        #btnEvoDrones { left: 65%; transform: translateX(-50%); background: #ffa500; }
+    </style>
+</head>
+<body>
+    
+    <div id="loginScreen">
+        <h1>TEAM BATTLE</h1>
+        <input type="text" id="usernameInput" placeholder="Enter Username" maxlength="12">
+        <br><p>Choose Team:</p>
+        <button id="btnGreen" class="team-btn" onclick="selectTeam('green')">GREEN</button>
+        <button id="btnRed" class="team-btn" onclick="selectTeam('red')">RED</button>
+        <br><br><button id="startButton" style="padding: 10px 40px; font-size: 18px; cursor: pointer;">PLAY</button>
+    </div>
+
+    <div id="xpDisplay">XP: 0</div>
+    <div id="leaderboard"><h3>Leaderboard</h3><ul id="leaderboardList"></ul></div>
+    <div id="debugMenu"><strong>[DEBUG STATS - Press P to Toggle]</strong><br><div id="debugContent"></div></div>
+    
+    <button id="btnEvoDouble" class="evo-btn" onclick="socket.emit('evolve', 'double_barrel')">Double Barrel</button>
+    <button id="btnEvoQuad" class="evo-btn" onclick="socket.emit('evolve', 'quad_barrel')">Quad Barrel</button>
+    <button id="btnEvoSniper" class="evo-btn" onclick="socket.emit('evolve', 'sniper')">Sniper</button>
+    <button id="btnEvoDrones" class="evo-btn" onclick="socket.emit('evolve', 'overseer')">Drones</button>
+
+    <div id="upgradeMenu">
+        <div class="stat-row" id="row-damage"><span class="stat-label">Damage</span><div class="stat-bar"><div class="bar-segment"></div><div class="bar-segment"></div><div class="bar-segment"></div><div class="bar-segment"></div><div class="bar-segment"></div></div><button class="plus-btn" onclick="upgrade('damage')">+</button></div>
+        <div class="stat-row" id="row-penetration"><span class="stat-label">Penetration</span><div class="stat-bar"><div class="bar-segment"></div><div class="bar-segment"></div><div class="bar-segment"></div><div class="bar-segment"></div><div class="bar-segment"></div></div><button class="plus-btn" onclick="upgrade('penetration')">+</button></div>
+        <div class="stat-row" id="row-speed"><span class="stat-label">Speed</span><div class="stat-bar"><div class="bar-segment"></div><div class="bar-segment"></div><div class="bar-segment"></div><div class="bar-segment"></div><div class="bar-segment"></div></div><button class="plus-btn" onclick="upgrade('speed')">+</button></div>
+        <div class="stat-row" id="row-health"><span class="stat-label">Max Health</span><div class="stat-bar"><div class="bar-segment"></div><div class="bar-segment"></div><div class="bar-segment"></div><div class="bar-segment"></div><div class="bar-segment"></div></div><button class="plus-btn" onclick="upgrade('health')">+</button></div>
+        <div class="stat-row" id="row-regen"><span class="stat-label">Regen</span><div class="stat-bar"><div class="bar-segment"></div><div class="bar-segment"></div><div class="bar-segment"></div><div class="bar-segment"></div><div class="bar-segment"></div></div><button class="plus-btn" onclick="upgrade('regen')">+</button></div>
+        <div class="stat-row" id="row-reload"><span class="stat-label">Reload</span><div class="stat-bar"><div class="bar-segment"></div><div class="bar-segment"></div><div class="bar-segment"></div><div class="bar-segment"></div><div class="bar-segment"></div></div><button class="plus-btn" onclick="upgrade('reload')">+</button></div>
+        <div style="text-align:center; color:#ccc; margin-top:5px; font-size:12px;"><span id="pointsAvailable">0</span></div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+    
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const socket = io();
+
+        let isPlaying = false;
+        let players = {};
+        let bullets = [];
+        let drones = []; 
+        let shapes = {}; 
+        let mapWidth = 4000, mapHeight = 4000, zoneWidth = 325; // Default init
+        let mouseX = 0, mouseY = 0;
+        let isMouseDown = false;
+        let showDebug = false;
+        let selectedTeam = 'green';
+        
+        const btnEvoDouble = document.getElementById('btnEvoDouble');
+        const btnEvoQuad = document.getElementById('btnEvoQuad');
+        const btnEvoSniper = document.getElementById('btnEvoSniper');
+        const btnEvoDrones = document.getElementById('btnEvoDrones');
+
+        function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+        window.addEventListener('resize', resize);
+        resize();
+
+        function selectTeam(t) {
+            selectedTeam = t;
+            document.getElementById('btnGreen').style.border = t === 'green' ? '3px solid white' : 'none';
+            document.getElementById('btnRed').style.border = t === 'red' ? '3px solid white' : 'none';
+        }
+
+        document.getElementById('startButton').addEventListener('click', () => {
+            socket.emit('joinGame', { username: document.getElementById('usernameInput').value || "Guest", team: selectedTeam });
+            document.getElementById('loginScreen').style.display = 'none';
+            document.getElementById('xpDisplay').style.display = 'block';
+            document.getElementById('leaderboard').style.display = 'block';
+            document.getElementById('upgradeMenu').style.display = 'block';
+            isPlaying = true;
+        });
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'KeyP') { 
+                showDebug = !showDebug;
+                document.getElementById('debugMenu').style.display = showDebug ? 'block' : 'none';
+            }
+        });
+
+        window.upgrade = (s) => socket.emit('upgradeStat', s);
+
+        socket.on('mapDetails', (data) => {
+            mapWidth = data.width; 
+            mapHeight = data.height; 
+            zoneWidth = data.zoneWidth;
+        });
+
+        socket.on('stateUpdate', (state) => {
+            for (let id in state.players) {
+                const sP = state.players[id];
+                if (!players[id]) players[id] = sP;
+                else Object.assign(players[id], sP);
+            }
+            for (let id in players) if (!state.players[id]) delete players[id];
+            bullets = state.bullets;
+            drones = state.drones || [];
+            shapes = state.shapes;
+            updateUI();
+        });
+
+        function updateUI() {
+            const p = players[socket.id];
+            if (!p) return;
+
+            // Leaderboard
+            const sorted = Object.values(players).sort((a,b) => b.xp - a.xp).slice(0,5);
+            document.getElementById('leaderboardList').innerHTML = sorted.map(lp => 
+                `<li><span style="color:${lp.team==='green'?'#00ff00':'#ff0000'}">${lp.username}</span><span>${lp.xp}</span></li>`
+            ).join('');
+
+            // Upgrades UI
+            let total = 0;
+            for(let k in p.upgrades) total += p.upgrades[k];
+            document.getElementById('pointsAvailable').innerText = `Points: ${p.upgradePoints} (${total}/20)`;
+            ['damage','penetration','speed','health','regen','reload'].forEach(stat => {
+                const row = document.getElementById('row-'+stat);
+                row.querySelectorAll('.bar-segment').forEach((b, i) => b.classList.toggle('active', i < p.upgrades[stat]));
+                row.querySelector('.plus-btn').style.display = (p.upgradePoints > 0 && p.upgrades[stat] < 5 && total < 20) ? 'flex' : 'none';
+            });
+
+            // Evolution Buttons Logic
+            btnEvoDouble.style.display = (total >= 5 && p.class === 'tank') ? 'block' : 'none';
+            const canEvolveTier3 = (total >= 10 && p.class === 'double_barrel');
+            btnEvoQuad.style.display = canEvolveTier3 ? 'block' : 'none';
+            btnEvoSniper.style.display = canEvolveTier3 ? 'block' : 'none';
+            btnEvoDrones.style.display = canEvolveTier3 ? 'block' : 'none';
+
+            document.getElementById('xpDisplay').innerText = `XP: ${p.xp} / Next: ${p.nextLevelXp}`;
+
+            if (showDebug) {
+                const reloadVal = (1.2 - (p.upgrades.reload * 0.2)).toFixed(1);
+                document.getElementById('debugContent').innerHTML = `
+                    Pos: ${Math.round(p.x)}, ${Math.round(p.y)}<br>
+                    Class: ${p.class}<br>
+                    HP: ${Math.round(p.health)}/${p.maxHealth} (+${Math.pow(2, p.upgrades.regen)}/s)<br>
+                    Damage: ${Math.pow(2, p.upgrades.damage)}<br>
+                    Penetration: ${1 + (p.upgrades.penetration * 2)} hits<br>
+                    Speed Mult: ${(1 + p.upgrades.speed * 0.1).toFixed(1)}x<br>
+                    Reload: ${reloadVal}s<br>
+                    Drones: ${drones.filter(d=>d.owner===socket.id).length}
+                `;
+            }
+        }
+
+        const keys = { up: false, down: false, left: false, right: false };
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'w') keys.up = true; if (e.key === 's') keys.down = true;
+            if (e.key === 'a') keys.left = true; if (e.key === 'd') keys.right = true;
+        });
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'w') keys.up = false; if (e.key === 's') keys.down = false;
+            if (e.key === 'a') keys.left = false; if (e.key === 'd') keys.right = false;
+        });
+        window.addEventListener('mousemove', (e) => { mouseX = e.clientX; mouseY = e.clientY; });
+        window.addEventListener('mousedown', () => { isMouseDown = true; if(isPlaying) socket.emit('shoot'); });
+        window.addEventListener('mouseup', () => { isMouseDown = false; });
+
+        setInterval(() => {
+            if (isPlaying && players[socket.id]) {
+                const p = players[socket.id];
+                // Calculate WORLD MOUSE
+                let zoom = (p.class === 'sniper') ? 0.71 : 1.0;
+                let camX = p.x - (canvas.width / zoom) / 2;
+                let camY = p.y - (canvas.height / zoom) / 2;
+                
+                let worldMX = (mouseX / zoom) + camX;
+                let worldMY = (mouseY / zoom) + camY;
+
+                const dx = mouseX - (canvas.width / 2);
+                const dy = mouseY - (canvas.height / 2);
+                
+                socket.emit('playerInput', { 
+                    ...keys, 
+                    angle: Math.atan2(dy, dx),
+                    mx: worldMX,
+                    my: worldMY,
+                    mouseDown: isMouseDown
+                });
+            }
+        }, 1000/60);
+
+        function lerp(s, e, a) { return s + (e - s) * a; }
+        function lerpAngle(s, e, a) {
+            let d = e - s;
+            while (d < -Math.PI) d += Math.PI * 2;
+            while (d > Math.PI) d -= Math.PI * 2;
+            return s + (d * a);
+        }
+
+        function drawHealthBar(x, y, hp, maxHp, size) {
+            const width = size + 10;
+            const xPos = -width / 2;
+            const yPos = size / 2 + 10; 
+            ctx.save(); ctx.translate(x, y);
+            ctx.fillStyle = '#550000'; ctx.fillRect(xPos, yPos, width, 6);
+            ctx.fillStyle = '#00ff00'; ctx.fillRect(xPos, yPos, width * Math.max(0, hp / maxHp), 6);
+            ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(xPos, yPos, width, 6);
+            ctx.restore();
+        }
+
+        function draw() {
+            ctx.fillStyle = '#111'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            const myP = players[socket.id];
+            if (myP) {
+                // CAMERA
+                let zoom = (myP.class === 'sniper') ? 0.71 : 1.0;
+                const camX = myP.x - (canvas.width / zoom) / 2;
+                const camY = myP.y - (canvas.height / zoom) / 2;
+                
+                ctx.save();
+                ctx.scale(zoom, zoom);
+                ctx.translate(-camX, -camY);
+                
+                // MAP (Grid dynamically renders to mapWidth/mapHeight)
+                ctx.fillStyle = '#222'; ctx.fillRect(0,0,mapWidth,mapHeight);
+                ctx.fillStyle = 'rgba(0,255,0,0.05)'; ctx.fillRect(0,0,zoneWidth,mapHeight);
+                ctx.fillStyle = 'rgba(255,0,0,0.05)'; ctx.fillRect(mapWidth-zoneWidth,0,zoneWidth,mapHeight);
+                
+                ctx.strokeStyle = '#333'; ctx.lineWidth = 2;
+                ctx.beginPath();
+                // Updated Grid Loop
+                for (let x = 0; x <= mapWidth; x += 100) { ctx.moveTo(x, 0); ctx.lineTo(x, mapHeight); }
+                for (let y = 0; y <= mapHeight; y += 100) { ctx.moveTo(0, y); ctx.lineTo(mapWidth, y); }
+                ctx.stroke();
+
+                // SHAPES
+                for(let id in shapes) {
+                    let s = shapes[id]; ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.angle);
+                    ctx.fillStyle = s.color; ctx.strokeStyle = '#555'; ctx.lineWidth = 3;
+                    ctx.fillRect(-s.size/2,-s.size/2,s.size,s.size); ctx.strokeRect(-s.size/2,-s.size/2,s.size,s.size);
+                    ctx.restore();
+                    if (s.health < s.maxHealth) drawHealthBar(s.x, s.y, s.health, s.maxHealth, s.size);
+                }
+
+                // DRONES
+                drones.forEach(d => {
+                    ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(d.angle);
+                    ctx.beginPath(); ctx.moveTo(15, 0); ctx.lineTo(-10, 10); ctx.lineTo(-10, -10); ctx.closePath();
+                    ctx.fillStyle = d.color; ctx.fill();
+                    ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.stroke();
+                    ctx.restore();
+                });
+
+                // BULLETS
+                bullets.forEach(b => {
+                    ctx.beginPath(); ctx.arc(b.x, b.y, 10, 0, Math.PI*2); 
+                    ctx.fillStyle = b.color; ctx.fill();
+                    ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.stroke();
+                });
+
+                // PLAYERS
+                for(let id in players) {
+                    let pl = players[id]; if(pl.isDead) continue;
+                    if (pl.targetX !== undefined) {
+                        pl.x = lerp(pl.x, pl.targetX, 0.2);
+                        pl.y = lerp(pl.y, pl.targetY, 0.2);
+                        pl.angle = lerpAngle(pl.angle, pl.targetAngle, 0.2);
+                    }
+                    ctx.save(); ctx.translate(pl.x, pl.y); ctx.rotate(pl.angle);
+                    
+                    // BARREL
+                    ctx.fillStyle = '#555';
+                    if (pl.class === 'quad_barrel') {
+                        ctx.fillRect(0, -10, 40, 20); ctx.fillRect(-40, -10, 40, 20);
+                        ctx.fillRect(-10, -40, 20, 40); ctx.fillRect(-10, 0, 20, 40);
+                    } 
+                    else if (pl.class === 'double_barrel') {
+                        ctx.fillRect(0, -18, 40, 15); ctx.fillRect(0, 3, 40, 15);
+                    }
+                    else if (pl.class === 'sniper') {
+                        ctx.fillRect(0, -10, 50, 20);
+                    } 
+                    else if (pl.class === 'overseer') {
+                        ctx.fillRect(0, -20, 30, 40);
+                    }
+                    else {
+                        ctx.fillRect(0, -10, 40, 20);
+                    }
+                    
+                    ctx.beginPath(); ctx.arc(0,0,20,0,Math.PI*2); ctx.fillStyle = pl.color; ctx.fill();
+                    ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.stroke();
+                    ctx.restore();
+                    
+                    if (pl.health < pl.maxHealth) drawHealthBar(pl.x, pl.y, pl.health, pl.maxHealth, 40);
+                    
+                    ctx.save();
+                    ctx.fillStyle = 'white'; ctx.font = 'bold 16px Arial'; ctx.textAlign = 'center';
+                    ctx.strokeStyle = 'black'; ctx.lineWidth = 3;
+                    const txt = `${pl.username} (XP:${pl.xp})`;
+                    ctx.strokeText(txt, pl.x, pl.y - 35); ctx.fillText(txt, pl.x, pl.y - 35);
+                    ctx.restore();
+                }
+                ctx.restore();
+
+                // MINIMAP
+                const mmS = 150, mgn = 20;
+                const mmX = canvas.width - mmS - mgn, mmY = canvas.height - mmS - mgn;
+                ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(mmX, mmY, mmS, mmS);
+                // Dynamic Zones based on mapWidth
+                ctx.fillStyle = 'rgba(0,255,0,0.2)'; ctx.fillRect(mmX, mmY, (zoneWidth/mapWidth)*mmS, mmS);
+                ctx.fillStyle = 'rgba(255,0,0,0.2)'; ctx.fillRect(mmX + ((mapWidth-zoneWidth)/mapWidth)*mmS, mmY, (zoneWidth/mapWidth)*mmS, mmS);
+                
+                for(let id in players) {
+                    let pl = players[id]; if(pl.isDead) continue;
+                    // White for self, normal color for others
+                    if (id === socket.id) ctx.fillStyle = '#ffffff';
+                    else ctx.fillStyle = pl.color;
+                    
+                    ctx.beginPath(); 
+                    ctx.arc(mmX + (pl.x/mapWidth)*mmS, mmY + (pl.y/mapHeight)*mmS, 4, 0, Math.PI*2); 
+                    ctx.fill();
+                }
+            }
+            requestAnimationFrame(draw);
+        }
+        draw();
+    </script>
+</body>
+</html>
